@@ -14,6 +14,7 @@ import {
   Loader2,
 } from 'lucide-react'
 import { DraftEmail, DraftStats, ContactedRecipient } from '../types'
+import { sendAllDrafts } from '../api/client'
 
 interface OutboxReviewProps {
   drafts: DraftEmail[]
@@ -67,6 +68,25 @@ export const OutboxReview: React.FC<OutboxReviewProps> = ({
   contactedRecipients,
 }) => {
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [sendingAll, setSendingAll] = useState(false)
+
+  const handleSendAll = async () => {
+    const pendingCount = stats?.draft ?? 0
+    if (pendingCount === 0) return
+    if (!window.confirm(`Send all ${pendingCount} pending draft(s) via SMTP?`)) return
+    setSendingAll(true)
+    try {
+      const res = await sendAllDrafts()
+      window.alert(
+        `Batch send complete: ${res.sent} sent, ${res.skipped} skipped, ${res.failed} failed.`
+      )
+      onRefresh()
+    } catch (err) {
+      window.alert(`Batch send failed: ${err instanceof Error ? err.message : String(err)}`)
+    } finally {
+      setSendingAll(false)
+    }
+  }
 
   const filteredDrafts = drafts.filter((d) => {
     if (!statusFilter) return true
@@ -140,14 +160,27 @@ export const OutboxReview: React.FC<OutboxReviewProps> = ({
       {/* Stats + Header row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <h1 className="text-xl font-semibold text-zinc-900 tracking-tight">Outbox</h1>
-        <button
-          onClick={onRefresh}
-          disabled={loading}
-          className="p-2 bg-white border border-zinc-200 rounded-lg text-zinc-500 hover:text-zinc-800 hover:bg-zinc-50 hover:border-zinc-300 transition-all disabled:opacity-50 self-end sm:self-auto"
-          title="Refresh outbox"
-        >
-          <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
-        </button>
+        <div className="flex items-center gap-2 self-end sm:self-auto">
+          {(stats?.draft ?? 0) > 0 && (
+            <button
+              onClick={handleSendAll}
+              disabled={sendingAll || loading}
+              className="flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-medium transition-all disabled:opacity-50 shadow-sm"
+              title="Send all pending drafts with recipient emails"
+            >
+              {sendingAll ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+              <span>{sendingAll ? 'Sending...' : `Send All (${stats?.draft ?? 0})`}</span>
+            </button>
+          )}
+          <button
+            onClick={onRefresh}
+            disabled={loading}
+            className="p-2 bg-white border border-zinc-200 rounded-lg text-zinc-500 hover:text-zinc-800 hover:bg-zinc-50 hover:border-zinc-300 transition-all disabled:opacity-50"
+            title="Refresh outbox"
+          >
+            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+          </button>
+        </div>
       </div>
 
       {/* Stat cards */}
@@ -174,6 +207,33 @@ export const OutboxReview: React.FC<OutboxReviewProps> = ({
               <div className={`text-2xl font-bold font-mono ${isActive ? '' : card.color}`}>
                 {card.value}
               </div>
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Filter Tabs */}
+      <div className="flex items-center gap-1 border-b border-zinc-200 pb-0.5 overflow-x-auto">
+        {statCards.map((tab) => {
+          const isActive = statusFilter === tab.key
+          return (
+            <button
+              key={tab.key}
+              onClick={() => setStatusFilter(tab.key)}
+              className={`flex items-center gap-2 px-4 py-2 text-xs font-medium border-b-2 transition-all whitespace-nowrap ${
+                isActive
+                  ? 'border-zinc-900 text-zinc-900'
+                  : 'border-transparent text-zinc-500 hover:text-zinc-800 hover:border-zinc-300'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
+                  isActive ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-600'
+                }`}
+              >
+                {tab.value}
+              </span>
             </button>
           )
         })}

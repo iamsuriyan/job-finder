@@ -52,7 +52,7 @@ export const App: React.FC = () => {
   const [outboxStats, setOutboxStats] = useState<DraftStats>({ total: 0, draft: 0, sent: 0, failed: 0 })
   const [contactedRecipients, setContactedRecipients] = useState<Record<string, ContactedRecipient>>({})
   const [loadingOutbox, setLoadingOutbox] = useState<boolean>(false)
-  const [outboxStatusFilter, setOutboxStatusFilter] = useState<string>('')
+  const [outboxStatusFilter, setOutboxStatusFilter] = useState<string>('draft')
 
   const [feeds, setFeeds] = useState<FeedInfo[]>([])
   const [loadingFeeds, setLoadingFeeds] = useState<boolean>(false)

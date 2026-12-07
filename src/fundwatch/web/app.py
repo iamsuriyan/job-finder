@@ -758,6 +758,50 @@ def create_app(
         """List all recipients who have already been sent outreach emails."""
         return db.get_contacted_recipients_map()
 
+    @app.post("/api/outbox/send-all")
+    def send_all_drafts_via_smtp(
+        force: bool = Query(False),
+    ) -> dict[str, Any]:
+        """HUMAN-IN-THE-LOOP ACTION: Dispatch all pending drafts with recipient emails via SMTP."""
+        drafts = db.list_drafts(status="draft")
+        sent = 0
+        skipped = 0
+        failed = 0
+        errors: list[str] = []
+
+        for draft in drafts:
+            if not draft.recipient_email:
+                db.mark_draft_failed(draft.id, "Skipped: missing recipient email")
+                skipped += 1
+                continue
+
+            prior_sent = db.get_prior_sent_draft_for_recipient(
+                draft.recipient_email, exclude_draft_id=draft.id
+            )
+            if prior_sent and not force:
+                db.mark_draft_failed(draft.id, f"Skipped: already emailed {draft.recipient_email}")
+                skipped += 1
+                continue
+
+            try:
+                send_outreach_email(draft, settings, timeout=settings.request_timeout_seconds)
+                db.mark_draft_sent(draft.id)
+                sent += 1
+            except Exception as exc:
+                err_msg = str(exc)
+                logger.error("Failed to send draft %s: %s", draft.id, err_msg)
+                db.mark_draft_failed(draft.id, err_msg)
+                failed += 1
+                errors.append(f"{draft.company}: {err_msg}")
+
+        return {
+            "ok": True,
+            "sent": sent,
+            "skipped": skipped,
+            "failed": failed,
+            "errors": errors,
+        }
+
     @app.post("/api/outbox/{draft_id}/send")
     def send_draft_via_smtp(
         draft_id: str,

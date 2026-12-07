@@ -131,6 +131,20 @@ export async function sendDraft(
   return res.json()
 }
 
+export async function sendAllDrafts(
+  force: boolean = false
+): Promise<{ ok: boolean; sent: number; skipped: number; failed: number; errors: string[] }> {
+  const query = force ? '?force=true' : ''
+  const res = await fetch(`${BASE_URL}/api/outbox/send-all${query}`, {
+    method: 'POST',
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: 'Batch dispatch failed' }))
+    throw new Error(err.detail || 'Batch dispatch failed')
+  }
+  return res.json()
+}
+
 export async function fetchContactedRecipients(): Promise<Record<string, ContactedRecipient>> {
   const res = await fetch(`${BASE_URL}/api/outbox/recipients/contacted`)
   if (!res.ok) throw new Error('Failed to fetch contacted recipients')
